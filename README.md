@@ -294,6 +294,8 @@ Windows (any shell):
 python tools/build_native.py --arch x64 --release    # -> build/native64_rel/dw2.exe
 ```
 
+macOS (Apple silicon, through Rosetta 2): see [doc/MACOS.md](doc/MACOS.md).
+
 Linux: gcc, CMake, Ninja and `libsdl3-dev`, then:
 
 ```

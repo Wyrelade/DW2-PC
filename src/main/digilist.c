@@ -12,6 +12,11 @@
 #include "main/status.h"
 #include "main/itemuse.h"
 #include "main/itemmenu.h"
+
+#ifdef __APPLE__
+/* clang: declared before the first call (an implicit int declaration conflicts). */
+void Menu_DigiListDrawRows(MenuDigiListRowsView *a0, s32 a1);
+#endif
 #ifdef DW2_NATIVE
 /* declared with its return type (an implicit int declaration reads the unextended high bits
  * natively) */

@@ -1,6 +1,12 @@
 #include "common.h"
 #include "main/game.h"
 
+#ifdef __APPLE__
+/* clang: declared before the first call (an implicit int declaration conflicts). */
+void Task_Free();
+void Task_NextState0();
+#endif
+
 #ifdef DW2_NATIVE
 /* Called before its definition (an implicit int declaration in retail C). */
 ActorAllocView *Task_AllocWithBuffers(s32 a0, s32 a1);

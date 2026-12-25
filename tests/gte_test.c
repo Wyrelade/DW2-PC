@@ -56,6 +56,9 @@ static uint32_t rnd(void) {
     return rng_;
 }
 static int32_t rnd_range(int32_t lo, int32_t hi) { return lo + (int32_t)(rnd() % (uint32_t)(hi - lo + 1)); }
+/* The reference was made with GCC, which evaluates these arguments right to left; clang goes left
+ * to right. PAIR fixes the order, so both make the same cases. */
+#define PAIR(a, b) ({ int32_t b_ = (b); int32_t a_ = (a); pair(a_, b_); })
 static uint32_t pair(int32_t a, int32_t b) { return ((uint32_t)b << 16) | ((uint32_t)a & 0xFFFF); }
 
 /* One case: wide = 0 typical game ranges, 1 full range, 2 extremes (translations near the
@@ -66,7 +69,7 @@ static void make_case(uint32_t *w, int op_index, int wide) {
     memset(w, 0, CASE_WORDS * 4);
     for (i = 0; i < 31; i++) {
         uint32_t *c = &w[i];
-        if (i < 5 || (i >= 8 && i < 13) || (i >= 16 && i < 21)) *c = pair(rnd_range(-m, m), rnd_range(-m, m));
+        if (i < 5 || (i >= 8 && i < 13) || (i >= 16 && i < 21)) *c = PAIR(rnd_range(-m, m), rnd_range(-m, m));
         else if (i < 8 || (i >= 13 && i < 16) || (i >= 21 && i < 24))
             *c = (uint32_t)(wide ? (int32_t)rnd() : rnd_range(-0x8000, 0x8000));
         else if (i == GTE_OFX || i == GTE_OFY) *c = (uint32_t)(wide ? (int32_t)rnd() : rnd_range(-0x200, 0x200) << 16);
@@ -79,19 +82,19 @@ static void make_case(uint32_t *w, int op_index, int wide) {
         uint32_t *d = &w[31 + i];
         int32_t v = wide ? 0x7FFF : 0x400;
         if (i == GTE_SXYP || i == GTE_IRGB || i == GTE_ORGB) continue;
-        if (i == GTE_VXY0 || i == GTE_VXY1 || i == GTE_VXY2) *d = pair(rnd_range(-v, v), rnd_range(-v, v));
+        if (i == GTE_VXY0 || i == GTE_VXY1 || i == GTE_VXY2) *d = PAIR(rnd_range(-v, v), rnd_range(-v, v));
         else if (i == GTE_VZ0 || i == GTE_VZ1 || i == GTE_VZ2)
             *d = (uint32_t)(wide ? (int32_t)rnd() : rnd_range(-v, v));
         else if (i >= GTE_IR0 && i <= GTE_IR3) *d = (uint32_t)(wide ? (int32_t)rnd() : rnd_range(-0x1000, 0x1000));
-        else if (i >= GTE_SXY0 && i <= GTE_SXY2) *d = pair(rnd_range(-0x400, 0x3FF), rnd_range(-0x400, 0x3FF));
+        else if (i >= GTE_SXY0 && i <= GTE_SXY2) *d = PAIR(rnd_range(-0x400, 0x3FF), rnd_range(-0x400, 0x3FF));
         else *d = rnd();
     }
     if (wide == 2) {
         for (i = 0; i < 31; i++) {
             int32_t big = (int32_t)(0x7FF00000u | (rnd() & 0xFFFFF));
             if (i < 5 || (i >= 8 && i < 13) || (i >= 16 && i < 21))
-                w[i] = (rnd() & 1) ? pair(0x7FFF - (int32_t)(rnd() & 0xFF), 0x7FFF - (int32_t)(rnd() & 0xFF))
-                                   : pair(-0x8000 + (int32_t)(rnd() & 0xFF), -0x8000 + (int32_t)(rnd() & 0xFF));
+                w[i] = (rnd() & 1) ? PAIR(0x7FFF - (int32_t)(rnd() & 0xFF), 0x7FFF - (int32_t)(rnd() & 0xFF))
+                                   : PAIR(-0x8000 + (int32_t)(rnd() & 0xFF), -0x8000 + (int32_t)(rnd() & 0xFF));
             else if (i < 8 || (i >= 13 && i < 16) || (i >= 21 && i < 24)) w[i] = (uint32_t)((rnd() & 1) ? big : -big);
         }
         for (i = GTE_VXY0; i <= GTE_VZ2; i++) w[31 + i] = (rnd() & 1) ? 0x7FFF7FFFu : 0x80008000u;

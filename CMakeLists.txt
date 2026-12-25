@@ -5,6 +5,12 @@
 # One command: venv/Scripts/python.exe tools/build_native.py (configures and builds with Ninja).
 
 cmake_minimum_required(VERSION 3.20)
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    # macOS: x86_64 only (Rosetta on Apple silicon). arm64 programs cannot use addresses below
+    # 4 GB, which the low window layout below needs.
+    set(CMAKE_OSX_ARCHITECTURES x86_64 CACHE STRING "" FORCE)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "")
+endif()
 project(dw2_native C)
 
 set(CMAKE_C_STANDARD 11)
@@ -31,7 +37,9 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 4)
     # every call into it (PR.14). Keep 16 everywhere; the entry points realign (HOST_ENTRY).
     set(DW2_ARCH_FLAG -m32 -mpreferred-stack-boundary=4)
 elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set(DW2_ARCH_FLAG -m64)
+    if(NOT APPLE)
+        set(DW2_ARCH_FLAG -m64)
+    endif()
 else()
     message(FATAL_ERROR "unsupported pointer size ${CMAKE_SIZEOF_VOID_P}")
 endif()
@@ -59,6 +67,13 @@ set(DW2_GAME_FLAGS
     -Wall
     "-Wa,-I${CMAKE_SOURCE_DIR}"   # INCLUDE_BIN .incbin paths are relative to the repo root
 )
+if(APPLE)
+    # clang: -fpermissive does nothing for C; the same classes of errors by name.
+    list(REMOVE_ITEM DW2_GAME_FLAGS -fpermissive)
+    list(APPEND DW2_GAME_FLAGS -Wno-error=implicit-function-declaration -Wno-error=implicit-int
+        -Wno-error=int-conversion -Wno-error=incompatible-pointer-types
+        -Wno-error=incompatible-function-pointer-types -Wno-error=return-type)
+endif()
 set(DW2_DEFS DW2_NATIVE DW2_DEV=${DW2_DEV_VALUE} VER_USA _LANGUAGE_C)
 set(DW2_INCLUDES ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR})
 
@@ -84,6 +99,17 @@ foreach(unit ${OVERLAYS})
     file(GLOB OVL_SRC CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/${unit}/*.c)
     list(FILTER OVL_SRC EXCLUDE REGEX "/stag1000_libpress\\.c$")
     dw2_game_objects(dw2_${unit} ${OVL_SRC})
+
+    if(APPLE)
+        # Mach-O: no relink; a forced include puts the unit's data and bss in sections of its own.
+        set(ovl_header ${CMAKE_BINARY_DIR}/ovl_${unit}.h)
+        file(WRITE ${ovl_header}
+            "#pragma clang section bss=\"__DATA,${unit}_b\" data=\"__DATA,${unit}_d\"\n"
+            "#define DW2_BIN_SECTION \".section __DATA,${unit}_d\"\n")
+        target_compile_options(dw2_${unit} PRIVATE -include ${ovl_header})
+        list(APPEND OVL_OBJECTS $<TARGET_OBJECTS:dw2_${unit}>)
+        continue()
+    endif()
 
     set(script ${CMAKE_BINARY_DIR}/ovl_${unit}.ld)
     if(WIN32)
@@ -119,7 +145,9 @@ foreach(unit ${OVERLAYS})
         COMMENT "Relinking ${unit} (overlay data range)")
     list(APPEND OVL_OBJECTS ${out})
 endforeach()
-set_source_files_properties(${OVL_OBJECTS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+if(NOT APPLE)
+    set_source_files_properties(${OVL_OBJECTS} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+endif()
 
 # SDL3 (host/). Windows: the prebuilt MinGW development release, unpacked at DW2_SDL3 (holds
 # i686-w64-mingw32 and x86_64-w64-mingw32 lib/cmake/SDL3); SDL3.dll is copied next to dw2.exe.
@@ -128,6 +156,11 @@ if(WIN32)
     set(DW2_SDL3 "D:/tools/SDL3" CACHE PATH "SDL3 MinGW development release root")
     find_package(SDL3 3.2 REQUIRED CONFIG COMPONENTS SDL3-shared
         PATHS ${DW2_SDL3}/${DW2_MINGW_TRIPLET} NO_DEFAULT_PATH)
+elseif(APPLE)
+    # The universal SDL3.framework of the official SDL3 .dmg (Homebrew's has no x86_64).
+    set(DW2_SDL3 "${CMAKE_SOURCE_DIR}/deps" CACHE PATH "folder that holds SDL3.framework")
+    find_package(SDL3 3.2 REQUIRED CONFIG COMPONENTS SDL3-shared
+        PATHS ${DW2_SDL3}/SDL3.framework/Versions/A/Resources/CMake NO_DEFAULT_PATH)
 else()
     find_package(SDL3 3.2 REQUIRED CONFIG COMPONENTS SDL3-shared)
 endif()
@@ -214,6 +247,13 @@ if(WIN32)
     target_link_options(dw2 PRIVATE ${DW2_ARCH_FLAG} -Wl,--image-base=0x01000000 -Wl,--disable-dynamicbase
         $<$<EQUAL:${CMAKE_SIZEOF_VOID_P},8>:-Wl,--disable-high-entropy-va>
         -Wl,-Map=${CMAKE_BINARY_DIR}/dw2.map)
+elseif(APPLE)
+    # Mach-O: no PIE, a small __PAGEZERO, image at 0x01000000 (same window as the other builds).
+    target_link_options(dw2 PRIVATE -Wl,-no_pie -Wl,-pagezero_size,0x1000 -Wl,-image_base,0x01000000
+        -Wl,-map,${CMAKE_BINARY_DIR}/dw2.map)
+    set_target_properties(dw2 PROPERTIES BUILD_RPATH "@executable_path;@executable_path/../Frameworks")
+    add_custom_command(TARGET dw2 POST_BUILD
+        COMMAND rsync -a --delete ${DW2_SDL3}/SDL3.framework $<TARGET_FILE_DIR:dw2>/)
 else()
     # ELF: no PIE, first segment at 0x01000000 (same window as the PE builds).
     # dl: PR.30 update check loads libcurl.so.4 at run time (no link-time dependency).

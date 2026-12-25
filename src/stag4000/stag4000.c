@@ -1,6 +1,11 @@
 #include "common.h"
 #include "stag4000/stag4000.h"
 
+#ifdef __APPLE__
+/* clang: declared before the first call (an implicit int declaration conflicts). */
+void Stg40_ClearPreloadList(void);
+#endif
+
 /* Task callbacks this unit defines further down (the descriptors come first). Not
  * stag4000_funcs.h: Stg40_SetupStage calls Stg40_InitDungeonEntry before its K&R definition. */
 void Stg40_RootInit(void);

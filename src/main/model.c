@@ -33,6 +33,12 @@
 #include "main/skill.h"
 #include "main/anim.h"
 
+#ifdef __APPLE__
+/* clang: declared before the first call (an implicit int declaration conflicts). */
+void Gfx_DrawWireTris(ModelWireTri *t, s32 n, ModelProjView *o, CVECTOR *col);
+void Gfx_DrawWireQuads(GfxModelQuad *q, s32 n, ModelProjView *o, CVECTOR *col);
+#endif
+
 ActorModel *Gfx_AttachModel(Actor *a0, s32 id) {
     s32 fresh = 0;
     GfxModelFile *m = (GfxModelFile *)Cd_GetFileOrNull(id);

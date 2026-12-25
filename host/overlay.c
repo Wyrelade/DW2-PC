@@ -14,6 +14,16 @@
     __attribute__((section(".data$dw2ovl_" #unit "_3"))) u8 Ovl_DataEnd_##unit[1] = { 0 };
 #define OVL_START(unit) Ovl_DataStart_##unit
 #define OVL_END(unit) Ovl_DataEnd_##unit
+#elif defined(__APPLE__)
+/* Overlay data ranges (Mach-O). Each overlay compiles with its .data and .bss in sections of its
+ * own, <unit>_d and <unit>_b (CMakeLists.txt); the linker defines section$start / section$end. */
+#define OVL_MARKERS(unit)                                                 \
+    extern u8 Ovl_DataStart_##unit[] __asm("section$start$__DATA$" #unit "_d"); \
+    extern u8 Ovl_DataEnd_##unit[] __asm("section$end$__DATA$" #unit "_d");     \
+    extern u8 Ovl_BssStart_##unit[] __asm("section$start$__DATA$" #unit "_b");  \
+    extern u8 Ovl_BssEnd_##unit[] __asm("section$end$__DATA$" #unit "_b");
+#define OVL_START(unit) Ovl_DataStart_##unit
+#define OVL_END(unit) Ovl_DataEnd_##unit
 #else
 /* Overlay data ranges (ELF). CMakeLists.txt relinks each overlay so its .data and .bss are one
  * section dw2ovl_<unit>; the linker defines __start_ / __stop_ around a section with a C name. */
@@ -39,10 +49,18 @@ typedef struct {
     u8 *start;
     u8 *end;
     u8 *pristine;
+#ifdef __APPLE__
+    u8 *bss_start;
+    u8 *bss_end;
+#endif
 } OvlRange;
 
 /* Indexed by overlay id (Ovl_FileIds order). */
+#ifdef __APPLE__
+#define OVL_RANGE(unit) { #unit, OVL_START(unit), OVL_END(unit), 0, Ovl_BssStart_##unit, Ovl_BssEnd_##unit }
+#else
 #define OVL_RANGE(unit) { #unit, OVL_START(unit), OVL_END(unit), 0 }
+#endif
 static OvlRange ovl_ranges[7] = {
     OVL_RANGE(stag0000), OVL_RANGE(stag4000), OVL_RANGE(stag2000), OVL_RANGE(stag1000),
     OVL_RANGE(stag3000), OVL_RANGE(stag1100), OVL_RANGE(stag3500),
@@ -76,6 +94,9 @@ void Host_OvlReset(int id) {
     }
     r = &ovl_ranges[id];
     memcpy(r->start, r->pristine, (size_t)(r->end - r->start));
+#ifdef __APPLE__
+    memset(r->bss_start, 0, (size_t)(r->bss_end - r->bss_start));
+#endif
     printf("[host] Ovl_Load(%d): %s data restored, bss zeroed\n", id, r->name);
     fflush(stdout);
 }

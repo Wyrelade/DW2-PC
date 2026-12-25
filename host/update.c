@@ -178,6 +178,11 @@ done:
 #else
 /* libcurl through dlopen: only the stable easy interface, option numbers from curl.h (fixed by
  * libcurl's ABI). */
+#ifdef __APPLE__
+#define LIBCURL "/usr/lib/libcurl.4.dylib"
+#else
+#define LIBCURL "libcurl.so.4"
+#endif
 #define CURLOPT_TIMEOUT_MS 155
 #define CURLOPT_FOLLOWLOCATION 52
 #define CURLOPT_NOSIGNAL 99
@@ -214,7 +219,7 @@ static size_t curl_write(char *p, size_t size, size_t n, void *user) {
 }
 
 static int http_get(const char *host, const char *path, int api, Reply *r, ProgressFn prog) {
-    void *lib = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL);
+    void *lib = dlopen(LIBCURL, RTLD_NOW | RTLD_LOCAL);
     void *(*easy_init)(void);
     int (*easy_setopt)(void *, int, ...);
     int (*easy_perform)(void *);
@@ -226,7 +231,7 @@ static int http_get(const char *host, const char *path, int api, Reply *r, Progr
 
     (void)api;
     if (lib == NULL) {
-        printf("[update] no libcurl.so.4, no update check\n");
+        printf("[update] no libcurl, no update check\n");
         return 0;
     }
     *(void **)&easy_init = dlsym(lib, "curl_easy_init");

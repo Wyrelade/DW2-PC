@@ -6,7 +6,17 @@
 
 #include "backend/psxgpu.h"
 #include "backend/psxgpu_hd_int.h"
+#ifdef __APPLE__
+#include "backend/psxgpu_hw_msl.h"
+#define SHADER(name) msl_##name
+#define SHADER_ENTRY "main0"
+#define SHADER_FORMAT SDL_GPU_SHADERFORMAT_MSL
+#else
 #include "backend/psxgpu_hw_spv.h"
+#define SHADER(name) spv_##name
+#define SHADER_ENTRY "main"
+#define SHADER_FORMAT SDL_GPU_SHADERFORMAT_SPIRV
+#endif
 
 /* GPU renderer for the HD surfaces (PG.10b), the DuckStation GPU_HW model on SDL_GPU (Vulkan,
  * SPIR-V from backend/shaders/). The queue of backend/psxgpu_hd.c is turned into triangles: each
@@ -75,14 +85,14 @@ static Ctx game_ctx = { .alpha = 1.0f }, win_ctx = { .alpha = 1.0f };
 
 static void drain_ctx(Ctx *x);
 
-static SDL_GPUShader *make_shader(const uint32_t *code, size_t size, SDL_GPUShaderStage stage, int storage) {
+static SDL_GPUShader *make_shader(const void *code, size_t size, SDL_GPUShaderStage stage, int storage) {
     SDL_GPUShaderCreateInfo si;
 
     SDL_zero(si);
     si.code = (const Uint8 *)code;
     si.code_size = size;
-    si.entrypoint = "main";
-    si.format = SDL_GPU_SHADERFORMAT_SPIRV;
+    si.entrypoint = SHADER_ENTRY;
+    si.format = SHADER_FORMAT;
     si.stage = stage;
     si.num_storage_buffers = (Uint32)storage;
     si.num_uniform_buffers = 1;
@@ -98,14 +108,14 @@ static int init_sharpen(void) {
     SDL_GPUSamplerCreateInfo smp;
 
     SDL_zero(si);
-    si.code = (const Uint8 *)spv_sharpen_vert;
-    si.code_size = sizeof(spv_sharpen_vert);
-    si.entrypoint = "main";
-    si.format = SDL_GPU_SHADERFORMAT_SPIRV;
+    si.code = (const Uint8 *)SHADER(sharpen_vert);
+    si.code_size = sizeof(SHADER(sharpen_vert));
+    si.entrypoint = SHADER_ENTRY;
+    si.format = SHADER_FORMAT;
     si.stage = SDL_GPU_SHADERSTAGE_VERTEX;
     vs = SDL_CreateGPUShader(dev, &si);
-    si.code = (const Uint8 *)spv_sharpen_frag;
-    si.code_size = sizeof(spv_sharpen_frag);
+    si.code = (const Uint8 *)SHADER(sharpen_frag);
+    si.code_size = sizeof(SHADER(sharpen_frag));
     si.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
     si.num_samplers = 1;
     si.num_uniform_buffers = 1;
@@ -153,8 +163,8 @@ int PsxHw_Init(void *device) {
     int i;
 
     dev = device;
-    vs = make_shader(spv_hd_vert, sizeof(spv_hd_vert), SDL_GPU_SHADERSTAGE_VERTEX, 0);
-    fs = make_shader(spv_hd_frag, sizeof(spv_hd_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1);
+    vs = make_shader(SHADER(hd_vert), sizeof(SHADER(hd_vert)), SDL_GPU_SHADERSTAGE_VERTEX, 0);
+    fs = make_shader(SHADER(hd_frag), sizeof(SHADER(hd_frag)), SDL_GPU_SHADERSTAGE_FRAGMENT, 1);
     if (vs == NULL || fs == NULL) {
         printf("[gpu] GPU renderer: shaders failed: %s\n", SDL_GetError());
         dev = NULL;

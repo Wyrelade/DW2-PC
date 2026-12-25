@@ -7,7 +7,9 @@
 #include <string.h>
 #ifndef _WIN32
 #include <sys/mman.h>
+#ifndef __APPLE__
 #include <ucontext.h>
+#endif
 #endif
 
 #include "common.h"
@@ -323,6 +325,23 @@ static void game_main(void) {
  * 2 GB (MAP_32BIT), entered with a context switch on the same thread. */
 #define GAME_STACK_SIZE (8u << 20)
 
+#ifdef __APPLE__
+/* macOS: the address is a hint (checked), and the switch is done by hand (no ucontext there). */
+static void run_on_low_stack(void) {
+    char *stack = mmap((void *)0x40000000, GAME_STACK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    char *top = stack + GAME_STACK_SIZE;
+
+    if (stack == MAP_FAILED || (uintptr_t)top > 0x80000000u) {
+        fprintf(stderr, "[host] no game stack below 2 GB (%p)\n", (void *)stack);
+        exit(1);
+    }
+    __asm__ volatile("movq %%rsp, %%rbx\n\tmovq %0, %%rsp\n\tcallq *%1\n\tmovq %%rbx, %%rsp"
+                     : : "r"(top), "r"(game_main)
+                     : "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "xmm0", "xmm1", "xmm2",
+                       "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13",
+                       "xmm14", "xmm15", "cc", "memory");
+}
+#else
 static ucontext_t main_ctx, game_ctx;
 
 static void run_on_low_stack(void) {
@@ -340,6 +359,7 @@ static void run_on_low_stack(void) {
     makecontext(&game_ctx, game_main, 0);
     swapcontext(&main_ctx, &game_ctx);
 }
+#endif /* __APPLE__ */
 #endif
 
 /* PG.10 b3: the game thread; check_window checks its stack too (Windows: the low range, as for

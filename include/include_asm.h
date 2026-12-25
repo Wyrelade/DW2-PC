@@ -20,9 +20,12 @@
 #define NATIVE_ASM_STR_(x) #x
 #define NATIVE_ASM_XSTR_(x) NATIVE_ASM_STR_(x)
 #define NATIVE_ASM_NAME_(NAME) NATIVE_ASM_XSTR_(__USER_LABEL_PREFIX__) #NAME
+#ifndef DW2_BIN_SECTION /* macOS: an overlay's own data section (CMakeLists.txt) */
+#define DW2_BIN_SECTION ".data"
+#endif
 #define INCLUDE_BIN(NAME, PATH) \
     __asm__( \
-        ".data\n" \
+        DW2_BIN_SECTION "\n" \
         "    .balign 16\n" \
         "    .globl " NATIVE_ASM_NAME_(NAME) "\n" \
         NATIVE_ASM_NAME_(NAME) ":\n" \

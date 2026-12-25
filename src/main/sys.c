@@ -39,6 +39,12 @@
 #include "main/mem.h"
 #include "main/pad.h"
 
+#ifdef __APPLE__
+/* clang: declared before the first call (an implicit int declaration conflicts). */
+void Rand_Seed(s32 a0);
+void Rand_Step(void);
+#endif
+
 /* RCS id of the original sys.c. */
 const char Sys_RcsId[] = "$Id: sys.c,v 1.140 1998/01/12 07:52:27 noda Exp yos $";
 
