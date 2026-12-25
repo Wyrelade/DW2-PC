@@ -233,7 +233,11 @@ void display_tab(void) {
     }
 
     ImGui::SeparatorText("Renderer");
+    #ifdef __APPLE__
+    const char *names[] = { "GPU (Metal)", "Software" };
+#else
     const char *names[] = { "GPU (Vulkan)", "Software" };
+#endif
     if (ImGui::Combo("Renderer", &renderer, names, 2)) {
         Settings_Set(SET_RENDERER, renderer);
     }

@@ -11,6 +11,13 @@
 #include "host/icon_rgba.h"
 #endif
 #include "host/settings.h"
+#ifdef __APPLE__
+#define GPU_SHADER_FORMAT SDL_GPU_SHADERFORMAT_MSL
+#define GPU_NAME "GPU (Metal)"
+#else
+#define GPU_SHADER_FORMAT SDL_GPU_SHADERFORMAT_SPIRV
+#define GPU_NAME "GPU (Vulkan)"
+#endif
 #include "host/ui.h"
 #include "psyq/gte_core.h"
 #if DW2_DEV
@@ -147,7 +154,7 @@ void Host_SetRenderer(int choice) {
 }
 
 const char *Host_RendererName(void) {
-    return gpudev != NULL ? "GPU (Vulkan)" : "Software";
+    return gpudev != NULL ? GPU_NAME : "Software";
 }
 
 void Host_SetThreaded(int on) {
@@ -160,7 +167,7 @@ int Host_Threaded(void) {
 
 /* GPU device + renderer on it, or 0 (the caller falls back to the default renderer). */
 static int init_gpu(void) {
-    gpudev = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
+    gpudev = SDL_CreateGPUDevice(GPU_SHADER_FORMAT, false, NULL);
     if (gpudev == NULL) {
         printf("[host] GPU renderer unavailable (%s), software HD output\n", SDL_GetError());
         return 0;

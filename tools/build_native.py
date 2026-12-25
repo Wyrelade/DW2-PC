@@ -35,7 +35,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WINDOWS = os.name == "nt"
-BUILD_DIRS = {"x86": "native", "x64": "native64"} if WINDOWS else {"x64": "linux64"}
+MACOS = sys.platform == "darwin"
+BUILD_DIRS = {"x86": "native", "x64": "native64"} if WINDOWS else {"x64": "macos64" if MACOS else "linux64"}
 MINGW_DEFAULT = {"x86": "D:/tools/winlibs-i686/mingw32", "x64": "D:/tools/winlibs-x86_64/mingw64"}
 SDL3_TRIPLET = {"x86": "i686-w64-mingw32", "x64": "x86_64-w64-mingw32"}
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -45,6 +46,16 @@ def find_ninja():
     exe = "ninja.exe" if os.name == "nt" else "ninja"
     local = os.path.join(os.path.dirname(sys.executable), exe)
     return local if os.path.exists(local) else shutil.which("ninja")
+
+
+def extract_load_area():
+    """macOS: the boot image from the exe (0x53B60 to its end, configs/USA/SLUS_011.93.yaml), so
+    the build does not need splat."""
+    with open(os.path.join(ROOT, "dumps/disc/SLUS_011.93"), "rb") as f:
+        f.seek(0x53B60)
+        data = f.read()
+    with open(os.path.join(ROOT, "assets", "Ovl_LoadArea.bin"), "wb") as f:
+        f.write(data)
 
 
 def extract_native_bins():
@@ -94,6 +105,38 @@ def update_play(build):
     print("play folder updated: build/play/dw2.exe")
 
 
+def package_app(build):
+    """macOS: build/play/DW2-PC.app from a release build. SDL_FILESYSTEM_BASE_DIR_TYPE = parent makes
+    the folder that holds the .app the game's folder (disc image, dw2.pak, screenshots)."""
+    import plistlib
+    play = os.path.join(ROOT, "build", "play")
+    app = os.path.join(play, "DW2-PC.app")
+    if os.path.isdir(app):
+        shutil.rmtree(app)
+    for d in ("MacOS", "Frameworks", "Resources"):
+        os.makedirs(os.path.join(app, "Contents", d))
+    shutil.copy2(os.path.join(build, "dw2"), os.path.join(app, "Contents", "MacOS", "dw2"))
+    shutil.copytree(os.path.join(build, "SDL3.framework"),
+                    os.path.join(app, "Contents", "Frameworks", "SDL3.framework"), symlinks=True)
+    subprocess.check_call(["sips", "-s", "format", "icns", "-z", "256", "256", os.path.join(ROOT, "misc/icon/dw2.ico"),
+                           "--out", os.path.join(app, "Contents", "Resources", "dw2.icns")],
+                          stdout=subprocess.DEVNULL)
+    version = re.search(r'define DW2_VERSION "([^"]+)"', open(os.path.join(ROOT, "host/update.h")).read()).group(1)
+    with open(os.path.join(app, "Contents", "Info.plist"), "wb") as f:
+        plistlib.dump({
+            "CFBundleExecutable": "dw2", "CFBundleIdentifier": "io.github.wyrelade.dw2pc.macos",
+            "CFBundleName": "DW2-PC", "CFBundlePackageType": "APPL", "CFBundleIconFile": "dw2",
+            "CFBundleShortVersionString": version, "CFBundleVersion": version.split("-")[0],
+            "LSMinimumSystemVersion": "11.0", "LSArchitecturePriority": ["x86_64"],
+            "LSApplicationCategoryType": "public.app-category.role-playing-games",
+            "NSHighResolutionCapable": True, "SDL_FILESYSTEM_BASE_DIR_TYPE": "parent"}, f)
+    subprocess.check_call(["codesign", "--force", "--deep", "--sign", "-", app])
+    pak, dst = os.path.join(ROOT, "build", "macos64", "dw2.pak"), os.path.join(play, "dw2.pak")
+    if os.path.exists(pak) and not os.path.exists(dst):
+        os.link(pak, dst)
+    print("app: build/play/DW2-PC.app")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--arch", choices=sorted(BUILD_DIRS), default="x86" if WINDOWS else "x64",
@@ -121,8 +164,8 @@ def main():
             sys.exit("BUILD FAILED: no SDL3 MinGW release at %s (set DW2_SDL3)" % sdl3)
     else:
         mingw = None
-        gcc = shutil.which("gcc")
-        gxx = shutil.which("g++")
+        gcc = shutil.which("clang" if MACOS else "gcc")
+        gxx = shutil.which("clang++" if MACOS else "g++")
         ld = shutil.which("ld")
         if gcc is None or ld is None:
             sys.exit("BUILD FAILED: no gcc / ld in PATH")
@@ -135,6 +178,8 @@ def main():
     import build_dw2
     if build_dw2.extract_bins(allow_missing=False) != 0 or extract_native_bins() != 0:
         sys.exit(1)
+    if MACOS and not os.path.exists(os.path.join(ROOT, "assets", "Ovl_LoadArea.bin")):
+        extract_load_area()
     if not os.path.exists(os.path.join(ROOT, "assets", "Ovl_LoadArea.bin")):
         sys.exit("BUILD FAILED: assets/Ovl_LoadArea.bin missing (run splat on configs/USA/main.yaml)")
 
@@ -192,6 +237,8 @@ def main():
 
     if WINDOWS and args.arch == "x64" and args.release:
         update_play(build)
+    if MACOS and args.release:
+        package_app(build)
 
     if args.test:
         if subprocess.call([os.path.join(build, "gte_test.exe" if WINDOWS else "gte_test")], cwd=ROOT) != 0:

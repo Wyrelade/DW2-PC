@@ -13,7 +13,7 @@
 <h1 align="center">Digimon World 2 PC Port</h1>
 
 <p align="center">
-  <i>Digimon World 2</i> (PlayStation, 2000) running natively on Windows and Linux,<br>
+  <i>Digimon World 2</i> (PlayStation, 2000) running natively on Windows and Linux, and on macOS through Rosetta 2,<br>
   built from the game's own decompiled C code.
 </p>
 
@@ -91,7 +91,7 @@ that are plain files.
 | **Widescreen 16:9** | A wider view of the 3D world, made by widening the camera, not by stretching the picture. Menus, text boxes and the HUD keep their 4:3 layout. |
 | **Sharpening** | Optional contrast adaptive sharpening of the scaled picture (strength 0 to 100, off by default), on the graphics card or on the CPU with the software renderer. Edges get crisper without halos. F8 turns it on and off. |
 | **Smooth frames** | The game runs at its original 30 frames per second, but the picture is drawn at your monitor's refresh rate (60, 144, 240 Hz): the city, the domains and the battles are blended between two game frames, so walking, turning and battle camera moves look fluid. Game logic, timing and random numbers stay exactly the same; the picture is one game frame behind. Camera cuts stay cuts, menus and text stay as they are. Paused while the speed-up runs. On by default with the GPU renderer, F9 turns it off. |
-| **GPU renderer** | Drawing runs on the graphics card through SDL_GPU (Vulkan). A software renderer stays as a fallback. |
+| **GPU renderer** | Drawing runs on the graphics card through SDL_GPU (Vulkan, Metal on macOS). A software renderer stays as a fallback. |
 | **Exact frame timing** | The game runs at the PS1's 59.94 Hz, paced to the real clock, on its own thread, so dragging or resizing the window does not stall it. |
 | **Speed-up** | F3 unlocks the speed: battles, walking in the domains and menus run 2x to 8x faster, or with no limit (pick it in F1, Game tab; 3x by default). F3 again locks it to normal speed. Music and battle voices play faster with it; movies always play at normal speed. |
 | **Window modes** | Windowed, borderless fullscreen at the desktop resolution, or exclusive fullscreen at a resolution and refresh rate you pick. F11 switches between windowed and fullscreen; a short notice in the top left names the mode. The window's size and place are remembered. |
@@ -111,7 +111,7 @@ that are plain files.
 | **Screenshots** | F12 saves the current picture as PNG in a `screenshots` folder next to the program. |
 | **Safe quit** | Esc asks before quitting, so a stray key press does not lose progress. |
 | **Updates** | Checks for a new version at start and can update itself. Off in F1. |
-| **64-bit and Linux** | Native Windows x64 and Linux x64 builds (32-bit Windows too). |
+| **64-bit, Linux and macOS** | Native Windows x64 and Linux x64 builds (32-bit Windows too). On Apple silicon Macs an x86_64 build runs through Rosetta 2; there is no download, you [build it yourself](doc/MACOS.md). |
 
 ### What stays original
 
@@ -142,6 +142,10 @@ stays English.
 The Linux build needs SDL3 3.4 or newer from your distribution and glibc 2.43 or newer (it is
 built on Ubuntu 26.04). A `libSDL3.so.0` next to `dw2` is used before the system one. On older
 systems, [build it yourself](#building).
+
+**macOS:** there is no ready-made download. Build `DW2-PC.app` with your own disc image as
+[doc/MACOS.md](doc/MACOS.md) describes, and keep `dw2.pak` (or the disc image) in the folder that
+holds the app. Settings and saves are in `~/Library/Application Support/DW2-Online/`.
 
 Saves are in `%APPDATA%\DW2-Online\saves\` on Windows and `~/.local/share/DW2-Online/saves/`
 on Linux. To bring a save from an emulator, copy its memory card file there as `card1.mcd`.
@@ -280,7 +284,7 @@ to include:
 
 - what you did right before it happened, and where in the game (domain and floor, city area, menu)
 - a screenshot (F12, in the `screenshots` folder next to the program) and your save file (`card1.mcd`, see [Getting started](#getting-started))
-- Windows or Linux, GPU or software renderer, and your F1 settings (scale, 16:9, no wobble)
+- Windows, Linux or macOS, GPU or software renderer, and your F1 settings (scale, 16:9, no wobble)
 
 ## Building
 
@@ -293,6 +297,8 @@ Windows (any shell):
 ```
 python tools/build_native.py --arch x64 --release    # -> build/native64_rel/dw2.exe
 ```
+
+macOS (Apple silicon, through Rosetta 2): see [doc/MACOS.md](doc/MACOS.md).
 
 Linux: gcc, CMake, Ninja and `libsdl3-dev`, then:
 
