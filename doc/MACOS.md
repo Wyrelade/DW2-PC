@@ -42,5 +42,6 @@ The app and the pack both contain data from the disc: do not distribute them.
 - Do not kill `lldb` or run `sample` on the program: Rosetta's `oahd` hung and new x86_64 programs
   did not start for some minutes.
 
-Checked: title, intro movie, new game, city, dialogs, world map, Boot Domain, battle commands and attacks.
-Not checked: a battle to its end, save and load, audio by ear, gamepads, fullscreen, later domains.
+Checked on an M4 with macOS 26.6: title, intro movie, new game, city, dialogs, world map, Boot Domain,
+battles, save and load, sound, fullscreen.
+Not checked: gamepads, VS mode, later domains, Intel Macs.
